@@ -24,7 +24,7 @@ PRODUCTS = {
         "amount": "4.99",
         "asset": "USDT",
         "image": "AgACAgEAAxkBAAEaF3NpZjAE00SJwWGxx5vehtsRB8gAAV8AApsLaxuWbzFHFTY6p8OyArcBAAMCAAN5AAM4BA",
-        "description": "validity : 3 months, plan " premium career plan"
+        "description": "validity : 3 months, plan :premium career plan"
     }
 }
 
