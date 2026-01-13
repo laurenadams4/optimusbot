@@ -167,9 +167,14 @@ async def payment_watcher():
                         params={"invoice_ids": order["invoice_id"]}
                     )
                     r.raise_for_status()
-                    invoice = r.json()["result"]["items"][0]
 
-                    if invoice["status"] == "paid":
+                    items = r.json()["result"]["items"]
+                    if not items:
+                        continue
+
+                    invoice = items[0]
+
+                    if invoice["status"] == "paid" and order["status"] != "paid":
                         order["status"] = "paid"
                         product = PRODUCTS[order["product_id"]]
 
@@ -188,6 +193,7 @@ async def payment_watcher():
                             reply_markup=admin_kb(order["order_id"])
                         )
             await asyncio.sleep(10)
+
 
 # ================= RUN =================
 async def main():
