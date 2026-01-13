@@ -62,12 +62,6 @@ async def create_invoice(order_id: str, product: dict):
 
 # ================= TELEGRAM BOT =================
 dp = Dispatcher()
-from aiogram.types import Message
-
-@dp.message(F.photo)
-async def get_photo_file_id(message: Message):
-    fid = message.photo[-1].file_id
-    await message.answer(f"✅ file_id:\n`{fid}`", parse_mode="Markdown")
 bot_global: Optional[Bot] = None
 
 def products_kb():
