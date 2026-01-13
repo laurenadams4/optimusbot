@@ -19,6 +19,11 @@ CRYPTOBOT_API = "https://pay.crypt.bot/api"
 
 # ================= PRODUCTS =================
 PRODUCTS = {
+    "test1": {
+        "name": "🧪 Test Product ($1)",
+        "amount": "1",
+        "asset": "USDT"
+    },
     "p1": {
         "name": "Digital Product 1",
         "amount": "4.99",
