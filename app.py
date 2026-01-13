@@ -10,6 +10,13 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import CallbackQuery
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from aiogram.types import Message
+
+@dp.message(F.photo)
+async def get_photo_file_id(message: Message):
+    fid = message.photo[-1].file_id
+    await message.answer(f"✅ file_id:\n`{fid}`", parse_mode="Markdown")
+
 # ================= CONFIG =================
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
