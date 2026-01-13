@@ -22,9 +22,7 @@ PRODUCTS = {
     "p1": {
         "name": "Linkedin Premium",
         "amount": "4.99",
-        "asset": "USDT",
-        "image": "AQADmwtrG5ZvMUd-",
-        "description": "validity : 3 months, plan :premium career plan"
+        "asset": "USDT"
     }
 }
 
@@ -75,25 +73,7 @@ def admin_kb(order_id: str):
 
 @dp.message(CommandStart())
 async def start(message):
-    for pid, p in PRODUCTS.items():
-        kb = InlineKeyboardBuilder()
-        kb.button(
-            text=f"Buy — {p['amount']} {p['asset']}",
-            callback_data=f"buy:{pid}"
-        )
-        kb.adjust(1)
-
-        await message.answer_photo(
-            photo=p["image"],
-            caption=(
-                f"📦 *{p['name']}*\n"
-                f"💵 Price: {p['amount']} {p['asset']}\n\n"
-                f"{p['description']}"
-            ),
-            reply_markup=kb.as_markup(),
-            parse_mode="Markdown"
-        )
-
+    await message.answer("🛒 Choose a product:", reply_markup=products_kb())
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy(callback: CallbackQuery):
