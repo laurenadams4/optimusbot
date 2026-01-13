@@ -23,7 +23,8 @@ PRODUCTS = {
         "name": "Linkedin Premium",
         "amount": "4.99",
         "asset": "USDT",
-        "description": "💼 Plan: Premium Career\n⏳ Validity: 3 Months\n🔗 Activation: Redeem link will be sent after purchase\n💳 Verification: Card/payment method required (like free trial)\n✅ Charges: No charges during validity"
+        "description": "💼 **LinkedIn Premium – Career Plan**\n\n📌 **Plan:** Premium Career  \n⏳ **Validity:** 3 Months\n\n🔗 **Activation:**  \nAfter purchase, a redeem link will be sent to you. You can activate the plan yourself on LinkedIn. During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.  \n✅ No charges are made during the validity period."
+
 
     },
     "p2": {
