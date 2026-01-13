@@ -18,7 +18,7 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 
 OXOPAY_MERCHANT_NAME = os.getenv("OXOPAY_MERCHANT_NAME")
 OXOPAY_API_KEY = os.getenv("OXOPAY_API_KEY")
-OXOPAY_API = "https://api.oxopay.com"
+OXOPAY_API = "https://api.oxapay.com"
 
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")
 PORT = int(os.getenv("PORT", "8000"))
