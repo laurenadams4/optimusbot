@@ -22,7 +22,14 @@ PRODUCTS = {
     "p1": {
         "name": "Linkedin Premium",
         "amount": "4.99",
-        "asset": "USDT"
+        "asset": "USDT",
+        "description": "Plan: Premium Career\nValidity: 3 months\nDelivery: manual after payment"
+    },
+    "p2": {
+        "name": "Canva Pro",
+        "amount": "2",
+        "asset": "USDT",
+        "description": "Canva Pro access\nValidity: 1 month\nDelivery: manual after payment"
     }
 }
 
@@ -31,9 +38,7 @@ ORDERS: Dict[str, dict] = {}
 
 # ================= CRYPTOBOT =================
 async def create_invoice(order_id: str, product: dict):
-    headers = {
-        "Crypto-Pay-API-Token": CRYPTOBOT_TOKEN
-    }
+    headers = {"Crypto-Pay-API-Token": CRYPTOBOT_TOKEN}
     payload = {
         "asset": product["asset"],
         "amount": product["amount"],
@@ -61,7 +66,11 @@ def products_kb():
             text=f"Buy {p['name']} — {p['amount']} {p['asset']}",
             callback_data=f"buy:{pid}"
         )
-    kb.adjust(1)
+        kb.button(
+            text=f"{p['name']} details",
+            callback_data=f"details:{pid}"
+        )
+    kb.adjust(1, 1)  # two rows per product: Buy then Details
     return kb.as_markup()
 
 def admin_kb(order_id: str):
@@ -74,6 +83,22 @@ def admin_kb(order_id: str):
 @dp.message(CommandStart())
 async def start(message):
     await message.answer("🛒 Choose a product:", reply_markup=products_kb())
+
+@dp.callback_query(F.data.startswith("details:"))
+async def details(callback: CallbackQuery):
+    pid = callback.data.split(":")[1]
+    p = PRODUCTS.get(pid)
+    if not p:
+        await callback.answer("Product not found", show_alert=True)
+        return
+
+    await callback.message.answer(
+        f"ℹ️ *{p['name']}*\n"
+        f"💵 Price: {p['amount']} {p['asset']}\n\n"
+        f"{p.get('description', 'No details added.')}",
+        parse_mode="Markdown"
+    )
+    await callback.answer()
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy(callback: CallbackQuery):
@@ -171,7 +196,6 @@ async def payment_watcher():
                     items = r.json()["result"]["items"]
                     if not items:
                         continue
-
                     invoice = items[0]
 
                     if invoice["status"] == "paid" and order["status"] != "paid":
@@ -193,7 +217,6 @@ async def payment_watcher():
                             reply_markup=admin_kb(order["order_id"])
                         )
             await asyncio.sleep(10)
-
 
 # ================= RUN =================
 async def main():
