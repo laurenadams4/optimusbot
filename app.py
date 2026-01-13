@@ -43,13 +43,13 @@ ORDERS: Dict[str, dict] = {}
 # ================== OXOPAY ==================
 async def create_invoice(order_id: str, product: dict):
     payload = {
-    "merchant_name": OXOPAY_MERCHANT_NAME,
-    "amount": product["amount"],
-    "currency": product["currency"],
-    "order_id": order_id,
-    "callback_url": f"{PUBLIC_BASE_URL}/webhook",
-    "description": product["name"]
-}
+        "merchant": OXOPAY_MERCHANT_NAME,
+        "amount": product["amount"],
+        "currency": product["currency"],
+        "order_id": order_id,
+        "callback_url": f"{PUBLIC_BASE_URL}/webhook",
+        "description": product["name"]
+    }
 
     headers = {
         "Authorization": f"Bearer {OXOPAY_API_KEY}",
@@ -57,9 +57,14 @@ async def create_invoice(order_id: str, product: dict):
     }
 
     async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(f"{OXOPAY_API}/invoice", json=payload, headers=headers)
+        r = await client.post(
+            f"{OXOPAY_API}/api/createInvoice",
+            json=payload,
+            headers=headers
+        )
         r.raise_for_status()
         return r.json()
+
 
 def verify_oxopay_webhook(payload: dict) -> bool:
     return payload.get("merchant_name") == OXOPAY_MERCHANT_NAME
