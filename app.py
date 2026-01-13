@@ -23,13 +23,15 @@ PRODUCTS = {
         "name": "Linkedin Premium",
         "amount": "4.99",
         "asset": "USDT",
-        "description": "Plan: Premium Career\nValidity: 3 months\nDelivery: manual after payment"
+        "description": "💼 Plan: Premium Career\n⏳ Validity: 3 Months\n🔗 Activation: Redeem link will be sent after purchase\n💳 Verification: Card/payment method required (like free trial)\n✅ Charges: No charges during validity"
+
     },
     "p2": {
         "name": "Canva Pro",
-        "amount": "2",
+        "amount": "3.99",
         "asset": "USDT",
-        "description": "Canva Pro access\nValidity: 1 month\nDelivery: manual after payment"
+        "description": "🎨 Plan: Canva Pro\n💰 Price: $3.99\n⏳ Validity: 1 Year\n📩 Activation: After payment, admin will contact you\n✉️ Email: Share the email where you want activation\n🔗 Access: Admin will send an invite to your email\n✅ Activation: Accept the invite to complete activation"
+
     }
 }
 
