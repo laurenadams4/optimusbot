@@ -29,7 +29,7 @@ PRODUCTS = {
                        "🔗 <b>Activation:</b>\n"
                        "After purchase, a redeem link will be sent to you. You can activate the plan yourself on LinkedIn. "
                        "During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.\n"
-                       "✅ No charges are made during the validity period."
+                       "✅ No charges are made during the validity period(Also , You can also simply remove Autopay from that payment method after activation."
     },
     "p2": {
         "name": "Canva Pro",
