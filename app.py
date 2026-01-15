@@ -29,7 +29,7 @@ PRODUCTS = {
                        "🔗 <b>Activation:</b>\n"
                        "After purchase, a redeem link will be sent to you. You can activate the plan yourself on LinkedIn. "
                        "During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.\n"
-                       "✅ No charges are made during the validity period(Also , You can also simply remove Autopay from that payment method after activation."
+                       "✅ No charges are made during the validity period."
     },
     "p2": {
         "name": "Canva Pro",
@@ -50,6 +50,9 @@ ORDERS: Dict[str, dict] = {}
 
 # ================= CRYPTOBOT =================
 async def create_invoice(order_id: str, product: dict):
+    if not CRYPTOBOT_TOKEN:
+        raise RuntimeError("CRYPTOBOT_TOKEN is missing")
+
     headers = {"Crypto-Pay-API-Token": CRYPTOBOT_TOKEN}
     payload = {
         "asset": product["asset"],
@@ -59,13 +62,29 @@ async def create_invoice(order_id: str, product: dict):
     }
 
     async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.post(
-            f"{CRYPTOBOT_API}/createInvoice",
-            json=payload,
-            headers=headers
+        r = await client.post(f"{CRYPTOBOT_API}/createInvoice", json=payload, headers=headers)
+        r.raise_for_status()
+        data = r.json()
+        if "result" not in data:
+            raise RuntimeError(f"Unexpected response: {data}")
+        return data["result"]
+
+
+async def get_invoice(invoice_id: int):
+    if not CRYPTOBOT_TOKEN:
+        raise RuntimeError("CRYPTOBOT_TOKEN is missing")
+
+    headers = {"Crypto-Pay-API-Token": CRYPTOBOT_TOKEN}
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(
+            f"{CRYPTOBOT_API}/getInvoices",
+            headers=headers,
+            params={"invoice_ids": invoice_id}
         )
         r.raise_for_status()
-        return r.json()["result"]
+        data = r.json()
+        items = data.get("result", {}).get("items", [])
+        return items[0] if items else None
 
 # ================= TELEGRAM BOT =================
 dp = Dispatcher()
@@ -75,14 +94,8 @@ bot_global: Optional[Bot] = None
 def products_kb():
     kb = InlineKeyboardBuilder()
     for pid, p in PRODUCTS.items():
-        kb.button(
-            text=f"🛒 Buy {p['name']} — {p['amount']} {p['asset']}",
-            callback_data=f"buy:{pid}"
-        )
-        kb.button(
-            text=f"ℹ️ {p['name']} details",
-            callback_data=f"details:{pid}"
-        )
+        kb.button(text=f"🛒 Buy {p['name']} — {p['amount']} {p['asset']}", callback_data=f"buy:{pid}")
+        kb.button(text=f"ℹ️ {p['name']} details", callback_data=f"details:{pid}")
     kb.adjust(1, 1)
     return kb.as_markup()
 
@@ -104,24 +117,20 @@ def admin_kb(order_id: str):
 
 def buy_screen_kb(order_id: str, pay_url: str):
     kb = InlineKeyboardBuilder()
-    kb.button(text="💳 Pay now", url=pay_url)
+    kb.button(text="💳 Pay Now", url=pay_url)
+    kb.button(text="✅ I paid", callback_data=f"paid:{order_id}")
     kb.button(text="⬅ Back", callback_data="back:main")
-    kb.adjust(1, 1)
+    kb.adjust(1, 1, 1)
     return kb.as_markup()
-
-
-async def show_main_menu(message: Message):
-    await message.answer("🛒 <b>Choose a product:</b>", reply_markup=products_kb(), parse_mode="HTML")
 
 
 @dp.message(CommandStart())
 async def start(message: Message):
-    await show_main_menu(message)
+    await message.answer("🛒 <b>Choose a product:</b>", reply_markup=products_kb(), parse_mode="HTML")
 
 
 @dp.callback_query(F.data == "back:main")
 async def back_main(callback: CallbackQuery):
-    # Replace the current message with the main menu (seller-style UI)
     await callback.message.edit_text(
         "🛒 <b>Choose a product:</b>",
         reply_markup=products_kb(),
@@ -132,13 +141,12 @@ async def back_main(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("details:"))
 async def details(callback: CallbackQuery):
-    pid = callback.data.split(":")[1]
+    pid = callback.data.split(":", 1)[1]
     p = PRODUCTS.get(pid)
     if not p:
         await callback.answer("Product not found", show_alert=True)
         return
 
-    # EDIT instead of sending a new message
     text = (
         f"ℹ️ <b>{p['name']}</b>\n"
         f"💵 <b>Price:</b> {p['amount']} {p['asset']}\n\n"
@@ -157,7 +165,7 @@ async def details(callback: CallbackQuery):
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy(callback: CallbackQuery):
     try:
-        pid = callback.data.split(":")[1]
+        pid = callback.data.split(":", 1)[1]
         product = PRODUCTS[pid]
 
         order_id = str(uuid.uuid4())[:10]
@@ -167,7 +175,8 @@ async def buy(callback: CallbackQuery):
             "username": callback.from_user.username,
             "product_id": pid,
             "status": "invoice_created",
-            "created_at": int(time.time())
+            "created_at": int(time.time()),
+            "paid_clicked": False
         }
 
         invoice = await create_invoice(order_id, product)
@@ -175,13 +184,13 @@ async def buy(callback: CallbackQuery):
         ORDERS[order_id]["invoice_id"] = invoice["invoice_id"]
         ORDERS[order_id]["status"] = "waiting_payment"
 
-        # EDIT instead of sending a new message
         text = (
             f"🧾 <b>Order ID:</b> {order_id}\n"
             f"📦 <b>Product:</b> {product['name']}\n"
             f"💵 <b>Amount:</b> {product['amount']} {product['asset']}\n\n"
-            f"Tap the button below to pay.\n"
-            f"After payment, admin will deliver manually ✅"
+            "Tap <b>Pay Now</b> to pay.\n"
+            "⏳ Payment is verified automatically.\n"
+            "✅ You may click <b>I paid</b> to notify admin for faster manual checking."
         )
 
         await callback.message.edit_text(
@@ -202,13 +211,51 @@ async def buy(callback: CallbackQuery):
         )
 
 
+@dp.callback_query(F.data.startswith("paid:"))
+async def user_claim_paid(callback: CallbackQuery):
+    order_id = callback.data.split(":", 1)[1]
+    order = ORDERS.get(order_id)
+
+    if not order:
+        await callback.answer("Order not found", show_alert=True)
+        return
+
+    # Prevent repeated spam clicks
+    if order.get("paid_clicked"):
+        await callback.answer("Already noted ✅", show_alert=False)
+        return
+    order["paid_clicked"] = True
+
+    # Update UI (does NOT confirm payment)
+    await callback.message.edit_text(
+        callback.message.text
+        + "\n\n⏳ <b>Noted.</b> We are verifying your payment.\n"
+          "If payment is confirmed, you will get a message here.",
+        parse_mode="HTML",
+        reply_markup=back_kb(),
+        disable_web_page_preview=True
+    )
+
+    # Notify admin for manual check
+    await bot_global.send_message(
+        ADMIN_ID,
+        "⚠️ USER CLICKED 'I PAID'\n"
+        f"🧾 Order: {order_id}\n"
+        f"👤 User: @{order.get('username')} ({order['user_id']})\n"
+        f"📦 Product: {PRODUCTS[order['product_id']]['name']}\n\n"
+        "👉 Please verify payment in CryptoBot."
+    )
+
+    await callback.answer("Thanks! We are checking your payment.")
+
+
 @dp.callback_query(F.data.startswith(("delivered:", "rejected:")))
 async def admin_action(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
         await callback.answer("Not allowed", show_alert=True)
         return
 
-    action, order_id = callback.data.split(":")
+    action, order_id = callback.data.split(":", 1)
     order = ORDERS.get(order_id)
     if not order:
         await callback.answer("Order not found", show_alert=True)
@@ -217,17 +264,11 @@ async def admin_action(callback: CallbackQuery):
     if action == "delivered":
         order["status"] = "delivered"
         await callback.message.edit_text(callback.message.text + "\n\n✅ Delivered")
-        await bot_global.send_message(
-            order["user_id"],
-            f"✅ Order {order_id} delivered. Check your messages."
-        )
+        await bot_global.send_message(order["user_id"], f"✅ Order {order_id} delivered. Check your messages.")
     else:
         order["status"] = "rejected"
         await callback.message.edit_text(callback.message.text + "\n\n❌ Rejected")
-        await bot_global.send_message(
-            order["user_id"],
-            f"❌ Order {order_id} rejected. Contact support."
-        )
+        await bot_global.send_message(order["user_id"], f"❌ Order {order_id} rejected. Contact support.")
 
     await callback.answer()
 
@@ -250,25 +291,15 @@ async def orders_cmd(message: Message):
 
 # ================= PAYMENT CHECK LOOP =================
 async def payment_watcher():
-    headers = {"Crypto-Pay-API-Token": CRYPTOBOT_TOKEN}
-
-    async with httpx.AsyncClient(timeout=20) as client:
-        while True:
-            for order in ORDERS.values():
+    while True:
+        try:
+            for order in list(ORDERS.values()):
                 if order["status"] == "waiting_payment":
-                    r = await client.get(
-                        f"{CRYPTOBOT_API}/getInvoices",
-                        headers=headers,
-                        params={"invoice_ids": order["invoice_id"]}
-                    )
-                    r.raise_for_status()
-
-                    items = r.json()["result"]["items"]
-                    if not items:
+                    invoice = await get_invoice(order["invoice_id"])
+                    if not invoice:
                         continue
-                    invoice = items[0]
 
-                    if invoice["status"] == "paid" and order["status"] != "paid":
+                    if invoice.get("status") == "paid" and order["status"] != "paid":
                         order["status"] = "paid"
                         product = PRODUCTS[order["product_id"]]
 
@@ -286,12 +317,19 @@ async def payment_watcher():
                             f"💵 Amount: {product['amount']} {product['asset']}",
                             reply_markup=admin_kb(order["order_id"])
                         )
-            await asyncio.sleep(10)
+
+        except Exception as e:
+            # Keep watcher alive
+            print("WATCHER ERROR:", e)
+
+        await asyncio.sleep(10)
 
 
 # ================= RUN =================
 async def main():
     global bot_global
+    if not BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN is missing")
     bot_global = Bot(BOT_TOKEN)
 
     await asyncio.gather(
@@ -302,3 +340,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
