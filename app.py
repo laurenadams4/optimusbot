@@ -220,33 +220,42 @@ async def user_claim_paid(callback: CallbackQuery):
         await callback.answer("Order not found", show_alert=True)
         return
 
-    # Prevent repeated spam clicks
     if order.get("paid_clicked"):
-        await callback.answer("Already noted ✅", show_alert=False)
+        await callback.answer("Already noted ✅")
         return
-    order["paid_clicked"] = True
 
-    # Update UI (does NOT confirm payment)
+    order["paid_clicked"] = True
+    product = PRODUCTS[order["product_id"]]
+
+    # 🔥 REPLACE message instead of appending
+    text = (
+        f"🧾 <b>Order ID:</b> {order_id}\n"
+        f"📦 <b>Product:</b> {product['name']}\n"
+        f"💵 <b>Amount:</b> {product['amount']} {product['asset']}\n\n"
+        "⏳ <b>Payment noted.</b>\n"
+        "We are verifying your payment.\n"
+        "You will be notified once it is confirmed."
+    )
+
     await callback.message.edit_text(
-        callback.message.text
-        + "\n\n⏳ <b>Noted.</b> We are verifying your payment.\n"
-          "If payment is confirmed, you will get a message here.",
+        text,
+        reply_markup=back_kb(),   # or None if you want no buttons
         parse_mode="HTML",
-        reply_markup=back_kb(),
         disable_web_page_preview=True
     )
 
-    # Notify admin for manual check
+    # Notify admin
     await bot_global.send_message(
         ADMIN_ID,
         "⚠️ USER CLICKED 'I PAID'\n"
         f"🧾 Order: {order_id}\n"
         f"👤 User: @{order.get('username')} ({order['user_id']})\n"
-        f"📦 Product: {PRODUCTS[order['product_id']]['name']}\n\n"
+        f"📦 Product: {product['name']}\n\n"
         "👉 Please verify payment in CryptoBot."
     )
 
-    await callback.answer("Thanks! We are checking your payment.")
+    await callback.answer("Payment noted. We are checking.")
+
 
 
 @dp.callback_query(F.data.startswith(("delivered:", "rejected:")))
