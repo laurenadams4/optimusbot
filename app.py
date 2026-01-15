@@ -7,7 +7,7 @@ from typing import Dict, Optional
 import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 # ================= CONFIG =================
@@ -23,16 +23,25 @@ PRODUCTS = {
         "name": "Linkedin Premium",
         "amount": "4.99",
         "asset": "USDT",
-        "description": "💼 **LinkedIn Premium – Career Plan**\n\n📌 **Plan:** Premium Career  \n⏳ **Validity:** 3 Months\n\n🔗 **Activation:**  \nAfter purchase, a redeem link will be sent to you. You can activate the plan yourself on LinkedIn. During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.  \n✅ No charges are made during the validity period."
-
-
+        "description": "💼 <b>LinkedIn Premium – Career Plan</b>\n\n"
+                       "📌 <b>Plan:</b> Premium Career\n"
+                       "⏳ <b>Validity:</b> 3 Months\n\n"
+                       "🔗 <b>Activation:</b>\n"
+                       "After purchase, a redeem link will be sent to you. You can activate the plan yourself on LinkedIn. "
+                       "During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.\n"
+                       "✅ No charges are made during the validity period."
     },
     "p2": {
         "name": "Canva Pro",
         "amount": "3.99",
         "asset": "USDT",
-        "description": "🎨 Plan: Canva Pro\n💰 Price: $3.99\n⏳ Validity: 1 Year\n📩 Activation: After payment, admin will contact you\n✉️ Email: Share the email where you want activation\n🔗 Access: Admin will send an invite to your email\n✅ Activation: Accept the invite to complete activation"
-
+        "description": "🎨 <b>Plan:</b> Canva Pro\n"
+                       "💰 <b>Price:</b> $3.99\n"
+                       "⏳ <b>Validity:</b> 1 Year\n"
+                       "📩 <b>Activation:</b> After payment, admin will contact you\n"
+                       "✉️ <b>Email:</b> Share the email where you want activation\n"
+                       "🔗 <b>Access:</b> Admin will send an invite to your email\n"
+                       "✅ <b>Activation:</b> Accept the invite to complete activation"
     }
 }
 
@@ -62,19 +71,28 @@ async def create_invoice(order_id: str, product: dict):
 dp = Dispatcher()
 bot_global: Optional[Bot] = None
 
+
 def products_kb():
     kb = InlineKeyboardBuilder()
     for pid, p in PRODUCTS.items():
         kb.button(
-            text=f"Buy {p['name']} — {p['amount']} {p['asset']}",
+            text=f"🛒 Buy {p['name']} — {p['amount']} {p['asset']}",
             callback_data=f"buy:{pid}"
         )
         kb.button(
-            text=f"{p['name']} details",
+            text=f"ℹ️ {p['name']} details",
             callback_data=f"details:{pid}"
         )
-    kb.adjust(1, 1)  # two rows per product: Buy then Details
+    kb.adjust(1, 1)
     return kb.as_markup()
+
+
+def back_kb():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="⬅ Back", callback_data="back:main")
+    kb.adjust(1)
+    return kb.as_markup()
+
 
 def admin_kb(order_id: str):
     kb = InlineKeyboardBuilder()
@@ -83,9 +101,34 @@ def admin_kb(order_id: str):
     kb.adjust(2)
     return kb.as_markup()
 
+
+def buy_screen_kb(order_id: str, pay_url: str):
+    kb = InlineKeyboardBuilder()
+    kb.button(text="💳 Pay now", url=pay_url)
+    kb.button(text="⬅ Back", callback_data="back:main")
+    kb.adjust(1, 1)
+    return kb.as_markup()
+
+
+async def show_main_menu(message: Message):
+    await message.answer("🛒 <b>Choose a product:</b>", reply_markup=products_kb(), parse_mode="HTML")
+
+
 @dp.message(CommandStart())
-async def start(message):
-    await message.answer("🛒 Choose a product:", reply_markup=products_kb())
+async def start(message: Message):
+    await show_main_menu(message)
+
+
+@dp.callback_query(F.data == "back:main")
+async def back_main(callback: CallbackQuery):
+    # Replace the current message with the main menu (seller-style UI)
+    await callback.message.edit_text(
+        "🛒 <b>Choose a product:</b>",
+        reply_markup=products_kb(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 
 @dp.callback_query(F.data.startswith("details:"))
 async def details(callback: CallbackQuery):
@@ -95,13 +138,21 @@ async def details(callback: CallbackQuery):
         await callback.answer("Product not found", show_alert=True)
         return
 
-    await callback.message.answer(
-        f"ℹ️ *{p['name']}*\n"
-        f"💵 Price: {p['amount']} {p['asset']}\n\n"
-        f"{p.get('description', 'No details added.')}",
-        parse_mode="Markdown"
+    # EDIT instead of sending a new message
+    text = (
+        f"ℹ️ <b>{p['name']}</b>\n"
+        f"💵 <b>Price:</b> {p['amount']} {p['asset']}\n\n"
+        f"{p.get('description', 'No details added.')}"
+    )
+
+    await callback.message.edit_text(
+        text,
+        reply_markup=back_kb(),
+        parse_mode="HTML",
+        disable_web_page_preview=True
     )
     await callback.answer()
+
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy(callback: CallbackQuery):
@@ -124,18 +175,32 @@ async def buy(callback: CallbackQuery):
         ORDERS[order_id]["invoice_id"] = invoice["invoice_id"]
         ORDERS[order_id]["status"] = "waiting_payment"
 
-        await callback.message.answer(
-            f"🧾 Order ID: {order_id}\n"
-            f"📦 Product: {product['name']}\n"
-            f"💳 Pay here:\n{invoice['pay_url']}\n\n"
-            "After payment, admin will deliver manually ✅"
+        # EDIT instead of sending a new message
+        text = (
+            f"🧾 <b>Order ID:</b> {order_id}\n"
+            f"📦 <b>Product:</b> {product['name']}\n"
+            f"💵 <b>Amount:</b> {product['amount']} {product['asset']}\n\n"
+            f"Tap the button below to pay.\n"
+            f"After payment, admin will deliver manually ✅"
+        )
+
+        await callback.message.edit_text(
+            text,
+            reply_markup=buy_screen_kb(order_id, invoice["pay_url"]),
+            parse_mode="HTML",
+            disable_web_page_preview=True
         )
         await callback.answer()
 
     except Exception as e:
-        await callback.message.answer("❌ Payment system error. Try again later.")
         print("CRYPTOBOT ERROR:", e)
         await callback.answer()
+        await callback.message.edit_text(
+            "❌ <b>Payment system error.</b>\nTry again later.",
+            reply_markup=back_kb(),
+            parse_mode="HTML"
+        )
+
 
 @dp.callback_query(F.data.startswith(("delivered:", "rejected:")))
 async def admin_action(callback: CallbackQuery):
@@ -166,8 +231,9 @@ async def admin_action(callback: CallbackQuery):
 
     await callback.answer()
 
+
 @dp.message(Command("orders"))
-async def orders_cmd(message):
+async def orders_cmd(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
 
@@ -180,6 +246,7 @@ async def orders_cmd(message):
         for o in list(ORDERS.values())[-20:]
     ]
     await message.answer("Recent orders:\n" + "\n".join(lines))
+
 
 # ================= PAYMENT CHECK LOOP =================
 async def payment_watcher():
@@ -221,6 +288,7 @@ async def payment_watcher():
                         )
             await asyncio.sleep(10)
 
+
 # ================= RUN =================
 async def main():
     global bot_global
@@ -230,6 +298,7 @@ async def main():
         dp.start_polling(bot_global),
         payment_watcher()
     )
+
 
 if __name__ == "__main__":
     asyncio.run(main())
