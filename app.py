@@ -42,7 +42,34 @@ PRODUCTS = {
                        "✉️ <b>Email:</b> Share the email where you want activation\n"
                        "🔗 <b>Access:</b> Admin will send an invite to your email\n"
                        "✅ <b>Activation:</b> Accept the invite to complete activation"
-    }
+    },
+    "p3": {
+    "name": "Azure $100 Credits",
+    "amount": "8.99",
+    "asset": "USDT",
+    "description": "☁️ <b>Microsoft Azure – $100 Credits</b>\n\n"
+                   "💳 <b>Credits:</b> $100\n"
+                   "💵 <b>Price:</b> $8.99\n\n"
+                   "🔗 <b>Activation:</b>\n"
+                   "Credits will be activated on <b>your Gmail account</b>.\n\n"
+                   "⚠️ Account must be eligible\n"
+                   "✅ Activation done after payment confirmation."
+},
+"p4": {
+    "name": "Adobe Creative Cloud",
+    "amount": "4.99",
+    "asset": "USDT",
+    "description": "🎨 <b>Adobe Creative Cloud – All Apps</b>\n\n"
+                   "📌 <b>Plan:</b> All Apps\n"
+                   "⏳ <b>Validity:</b> 4 Months\n"
+                   "💵 <b>Price:</b> $4.99\n\n"
+                   "🔐 <b>Activation:</b>\n"
+                   "A <b>new email and password</b> will be provided with the plan already activated.\n\n"
+                   "✅ Ready to use\n"
+                   "⚠️ Login details will be delivered after payment confirmation."
+}
+
+
 }
 
 # order_id -> order data
