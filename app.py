@@ -154,6 +154,25 @@ def buy_screen_kb(order_id: str, pay_url: str):
 async def start(message: Message):
     await message.answer("🛒 <b>Choose a product:</b>", reply_markup=products_kb(), parse_mode="HTML")
 
+@dp.message(Command("msg"))
+async def admin_msg(message: Message):
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) < 3:
+        await message.answer("Usage:\n/msg <user_id> <message>")
+        return
+
+    user_id = int(parts[1])
+    text = parts[2]
+
+    try:
+        await bot_global.send_message(user_id, text)
+        await message.answer("✅ Sent.")
+    except Exception as e:
+        await message.answer(f"❌ Failed: {e}")
+
 
 @dp.callback_query(F.data == "back:main")
 async def back_main(callback: CallbackQuery):
