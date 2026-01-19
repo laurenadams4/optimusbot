@@ -290,14 +290,18 @@ async def user_claim_paid(callback: CallbackQuery):
     )
 
     # Notify admin
-    await bot_global.send_message(
-        ADMIN_ID,
-        "⚠️ USER CLICKED 'I PAID'\n"
-        f"🧾 Order: {order_id}\n"
-        f"👤 User: @{order.get('username')} ({order['user_id']})\n"
-        f"📦 Product: {product['name']}\n\n"
-        "👉 Please verify payment in CryptoBot."
-    )
+    user_label = f"@{order.get('username')}" if order.get("username") else "No username"
+
+await bot_global.send_message(
+    ADMIN_ID,
+    "⚠️ <b>USER CLICKED 'I PAID'</b>\n"
+    f"🧾 <b>Order:</b> {order_id}\n"
+    f"👤 <b>User:</b> {user_label} (<code>{order['user_id']}</code>)\n"
+    f"📦 <b>Product:</b> {product['name']}\n\n"
+    "👉 Please verify payment in CryptoBot.",
+    parse_mode="HTML"
+)
+
 
     await callback.answer("Payment noted. We are checking.")
 
