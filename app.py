@@ -265,19 +265,14 @@ async def user_claim_paid(callback: CallbackQuery):
         await callback.answer("Order not found", show_alert=True)
         return
 
-    if order.get("user_id") != callback.from_user.id:
-        await callback.answer("Not allowed", show_alert=True)
-        return
-
     if order.get("paid_clicked"):
         await callback.answer("Already noted ✅")
         return
 
-    # mark as clicked
-    set_order(order_id, {"paid_clicked": True})
+    order["paid_clicked"] = True
     product = PRODUCTS[order["product_id"]]
 
-    # update UI
+    # 🔥 REPLACE message instead of appending
     text = (
         f"🧾 <b>Order ID:</b> {order_id}\n"
         f"📦 <b>Product:</b> {product['name']}\n"
@@ -289,27 +284,22 @@ async def user_claim_paid(callback: CallbackQuery):
 
     await callback.message.edit_text(
         text,
-        reply_markup=order_view_back_kb(),
+        reply_markup=back_kb(),   # or None if you want no buttons
         parse_mode="HTML",
         disable_web_page_preview=True
     )
 
-    # admin notification (mono user_id)
-    user_label = f"@{order.get('username')}" if order.get("username") else "No username"
-
+    # Notify admin
     await bot_global.send_message(
         ADMIN_ID,
-        "⚠️ <b>USER CLICKED 'I PAID'</b>\n"
-        f"🧾 <b>Order:</b> {order_id}\n"
-        f"👤 <b>User:</b> {user_label} (<code>{order['user_id']}</code>)\n"
-        f"📦 <b>Product:</b> {product['name']}\n\n"
-        "👉 Please verify payment in CryptoBot.",
-        parse_mode="HTML"
+        "⚠️ USER CLICKED 'I PAID'\n"
+        f"🧾 Order: {order_id}\n"
+        f"👤 User: @{order.get('username')} ({order['user_id']})\n"
+        f"📦 Product: {product['name']}\n\n"
+        "👉 Please verify payment in CryptoBot."
     )
 
-    # this line MUST be inside the function, aligned with others
     await callback.answer("Payment noted. We are checking.")
-
 
 
 
