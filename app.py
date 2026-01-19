@@ -52,7 +52,6 @@ PRODUCTS = {
                    "💵 <b>Price:</b> $8.99\n\n"
                    "🔗 <b>Activation:</b>\n"
                    "Credits will be activated on <b>your Gmail account</b>.\n\n"
-                   "⚠️ Account must be eligible\n"
                    "✅ Activation done after payment confirmation."
 },
 "p4": {
