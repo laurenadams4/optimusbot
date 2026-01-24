@@ -229,29 +229,30 @@ async def buy(callback: CallbackQuery):
     try:
         pid = callback.data.split(":", 1)[1]
 
-        # ================= FREE PROMO CANVA =================
-                if pid == "promo_canva":
+        # ===== FREE PROMO (NO PAYMENT) =====
+        if pid == "promo_canva":
             order_id = str(uuid.uuid4())[:10]
 
-            # store in memory (same as paid orders)
             ORDERS[order_id] = {
                 "order_id": order_id,
                 "user_id": callback.from_user.id,
                 "username": callback.from_user.username,
                 "product_id": pid,
                 "status": "promo_requested",
-                "created_at": int(time.time())
+                "created_at": int(time.time()),
             }
 
             await callback.message.edit_text(
                 "🎁 <b>Canva Pro – Free Promo</b>\n\n"
                 "✅ Your request has been received.\n"
                 "If slots are available, admin will invite you shortly.\n\n"
-                "📩 Please send your <b>Gmail</b> using:\n"
-                "<code>/msg ADMIN your_gmail@gmail.com</code>\n\n"
+                "📩 Please message admin with your <b>Gmail</b> (only Gmail):\n"
+                "Send it here in the bot chat (example):\n"
+                "<code>myemail@gmail.com</code>\n\n"
                 "⏳ Please wait.",
                 reply_markup=back_kb(),
-                parse_mode="HTML"
+                parse_mode="HTML",
+                disable_web_page_preview=True,
             )
 
             await bot_global.send_message(
@@ -259,14 +260,16 @@ async def buy(callback: CallbackQuery):
                 "🎁 FREE PROMO REQUEST\n"
                 f"🧾 Order: {order_id}\n"
                 f"👤 User ID: {callback.from_user.id}\n"
-                f"📦 Product: Canva Pro – 1 Month (FREE)\n\n"
-                "👉 If slots available, ask user for Gmail and invite.",
+                f"👤 Username: @{callback.from_user.username}\n"
+                "📦 Product: Canva Pro – 1 Month (FREE)\n\n"
+                "👉 Ask user for Gmail and invite if slots available."
             )
 
             await callback.answer()
             return
+        # ===== END PROMO =====
 
-
+        # ===== PAID PRODUCTS FLOW =====
         product = PRODUCTS[pid]
 
         order_id = str(uuid.uuid4())[:10]
@@ -277,7 +280,7 @@ async def buy(callback: CallbackQuery):
             "product_id": pid,
             "status": "invoice_created",
             "created_at": int(time.time()),
-            "paid_clicked": False
+            "paid_clicked": False,
         }
 
         invoice = await create_invoice(order_id, product)
@@ -298,18 +301,20 @@ async def buy(callback: CallbackQuery):
             text,
             reply_markup=buy_screen_kb(order_id, invoice["pay_url"]),
             parse_mode="HTML",
-            disable_web_page_preview=True
+            disable_web_page_preview=True,
         )
+
         await callback.answer()
 
     except Exception as e:
-        print("CRYPTOBOT ERROR:", e)
+        print("BUY ERROR:", e)
         await callback.answer()
         await callback.message.edit_text(
             "❌ <b>Payment system error.</b>\nTry again later.",
             reply_markup=back_kb(),
-            parse_mode="HTML"
+            parse_mode="HTML",
         )
+
 
 
 @dp.callback_query(F.data.startswith("paid:"))
