@@ -439,6 +439,60 @@ async def payment_watcher():
 
         await asyncio.sleep(10)
 
+import re
+
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@gmail\.com$", re.IGNORECASE)
+
+@dp.message()
+async def capture_promo_gmail(message: Message):
+    # ignore admin messages
+    if message.from_user.id == ADMIN_ID:
+        return
+
+    text = (message.text or "").strip()
+
+    # only accept gmail
+    if not EMAIL_RE.match(text):
+        return  # ignore other messages
+
+    # find latest promo_canva request for this user
+    latest_order_id = None
+    latest_time = -1
+
+    for oid, o in ORDERS.items():
+        if o.get("user_id") == message.from_user.id and o.get("product_id") == "promo_canva":
+            if o.get("status") == "promo_requested" and o.get("created_at", 0) > latest_time:
+                latest_time = o.get("created_at", 0)
+                latest_order_id = oid
+
+    if not latest_order_id:
+        await message.reply(
+            "⚠️ I couldn't find an active FREE Canva request.\n"
+            "Please click the FREE Canva product again to create a request."
+        )
+        return
+
+    # save gmail in order
+    ORDERS[latest_order_id]["gmail"] = text
+    ORDERS[latest_order_id]["status"] = "promo_gmail_received"
+
+    # notify admin
+    await bot_global.send_message(
+        ADMIN_ID,
+        "✅ PROMO GMAIL RECEIVED\n"
+        f"🧾 Order: {latest_order_id}\n"
+        f"👤 User ID: {message.from_user.id}\n"
+        f"👤 Username: @{message.from_user.username}\n"
+        f"📩 Gmail: {text}\n\n"
+        "👉 Invite this Gmail to Canva Team if slots available."
+    )
+
+    await message.reply(
+        "✅ Gmail received!\n"
+        "⏳ Please wait, admin will invite you if slots are available."
+    )
+
+
 
 # ================= RUN =================
 async def main():
