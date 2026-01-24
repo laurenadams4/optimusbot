@@ -19,6 +19,23 @@ CRYPTOBOT_API = "https://pay.crypt.bot/api"
 
 # ================= PRODUCTS =================
 PRODUCTS = {
+    "promo_canva": {
+    "name": "Canva Pro – 1 Month (FREE)",
+    "amount": "0",
+    "asset": "FREE",
+    "description": "🎁 <b>Canva Pro – 1 Month (Free Promo)</b>\n\n"
+                   "⏳ <b>Validity:</b> 1 Month\n"
+                   "👥 <b>Type:</b> Business Team Invite\n\n"
+                   "⚠️ <b>Important:</b>\n"
+                   "• Limited to <b>100 users only</b>\n"
+                   "• <b>One per user</b>\n"
+                   "• Manual approval\n"
+                   "• First come, first served\n\n"
+                   "📩 <b>How to get:</b>\n"
+                   "Click <b>Claim</b> and admin will invite your email(only gmail allowed).\n\n"
+                   "🚫 No reselling • No multiple accounts"
+},
+
     "p1": {
         "name": "Linkedin Premium",
         "amount": "4.99",
@@ -211,6 +228,42 @@ async def details(callback: CallbackQuery):
 async def buy(callback: CallbackQuery):
     try:
         pid = callback.data.split(":", 1)[1]
+
+        # ================= FREE PROMO CANVA =================
+        if pid == "promo_canva":
+            order_id = str(uuid.uuid4())[:10]
+
+            set_order(order_id, {
+                "order_id": order_id,
+                "user_id": callback.from_user.id,
+                "username": callback.from_user.username,
+                "product_id": pid,
+                "status": "promo_requested",
+                "created_at": int(time.time())
+            })
+
+            await callback.message.edit_text(
+                "🎁 <b>Canva Pro – Free Promo</b>\n\n"
+                "Your request has been received.\n"
+                "If slots are available, admin will invite you shortly.\n\n"
+                "⏳ Please wait.",
+                reply_markup=back_main_kb(),
+                parse_mode="HTML"
+            )
+
+            await bot_global.send_message(
+                ADMIN_ID,
+                "🎁 <b>FREE PROMO REQUEST</b>\n"
+                f"🧾 Order: {order_id}\n"
+                f"👤 User ID: {callback.from_user.id}\n"
+                "📦 Product: Canva Pro – 1 Month (FREE)\n\n"
+                "👉 Invite user if slots available.",
+                parse_mode="HTML"
+            )
+
+            await callback.answer()
+            return
+
         product = PRODUCTS[pid]
 
         order_id = str(uuid.uuid4())[:10]
