@@ -541,8 +541,11 @@ async def capture_promo_gmail(message: Message):
 
     if not latest_order_id:
         await message.reply(
-            "⚠️ I couldn't find an active FREE Canva request.\n"
-            "Please click the FREE Canva product again to create a request."
+            "⚠️ You have already claimed your FREE Canva Pro access.\n\n"
+"We hope you enjoy using it 💙\n"
+"Stay tuned for more such free giveaways in the future.\n\n"
+"✨ Meanwhile, feel free to explore our premium subscriptions, available at the best prices."
+
         )
         return
 
