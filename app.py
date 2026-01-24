@@ -243,17 +243,16 @@ async def buy(callback: CallbackQuery):
             }
 
             await callback.message.edit_text(
-                "🎁 <b>Canva Pro – Free Promo</b>\n\n"
-                "✅ Your request has been received.\n"
-                "If slots are available, admin will invite you shortly.\n\n"
-                "📩 Please message admin with your <b>Gmail</b> (only Gmail):\n"
-                "Send it here in the bot chat (example):\n"
-                "<code>myemail@gmail.com</code>\n\n"
-                "⏳ Please wait.",
-                reply_markup=back_kb(),
-                parse_mode="HTML",
-                disable_web_page_preview=True,
-            )
+    "🎁 <b>Canva Pro – Free Promo</b>\n\n"
+    "✅ Your request has been received.\n\n"
+    "📩 <b>Please send your Gmail here on which you need Canva Pro access</b> "
+    "(<b>only GMAIL allowed</b>).\n\n"
+    "⏳ Please wait.",
+    reply_markup=back_kb(),
+    parse_mode="HTML",
+    disable_web_page_preview=True,
+)
+
 
             await bot_global.send_message(
                 ADMIN_ID,
