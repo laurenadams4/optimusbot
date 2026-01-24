@@ -230,39 +230,42 @@ async def buy(callback: CallbackQuery):
         pid = callback.data.split(":", 1)[1]
 
         # ================= FREE PROMO CANVA =================
-        if pid == "promo_canva":
+                if pid == "promo_canva":
             order_id = str(uuid.uuid4())[:10]
 
-            set_order(order_id, {
+            # store in memory (same as paid orders)
+            ORDERS[order_id] = {
                 "order_id": order_id,
                 "user_id": callback.from_user.id,
                 "username": callback.from_user.username,
                 "product_id": pid,
                 "status": "promo_requested",
                 "created_at": int(time.time())
-            })
+            }
 
             await callback.message.edit_text(
                 "🎁 <b>Canva Pro – Free Promo</b>\n\n"
-                "Your request has been received.\n"
+                "✅ Your request has been received.\n"
                 "If slots are available, admin will invite you shortly.\n\n"
+                "📩 Please send your <b>Gmail</b> using:\n"
+                "<code>/msg ADMIN your_gmail@gmail.com</code>\n\n"
                 "⏳ Please wait.",
-                reply_markup=back_main_kb(),
+                reply_markup=back_kb(),
                 parse_mode="HTML"
             )
 
             await bot_global.send_message(
                 ADMIN_ID,
-                "🎁 <b>FREE PROMO REQUEST</b>\n"
+                "🎁 FREE PROMO REQUEST\n"
                 f"🧾 Order: {order_id}\n"
                 f"👤 User ID: {callback.from_user.id}\n"
-                "📦 Product: Canva Pro – 1 Month (FREE)\n\n"
-                "👉 Invite user if slots available.",
-                parse_mode="HTML"
+                f"📦 Product: Canva Pro – 1 Month (FREE)\n\n"
+                "👉 If slots available, ask user for Gmail and invite.",
             )
 
             await callback.answer()
             return
+
 
         product = PRODUCTS[pid]
 
