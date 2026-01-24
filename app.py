@@ -2,6 +2,7 @@ import asyncio
 import os
 import uuid
 import time
+import re
 from typing import Dict, Optional
 
 import httpx
@@ -17,24 +18,28 @@ CRYPTOBOT_TOKEN = os.getenv("CRYPTOBOT_TOKEN")
 
 CRYPTOBOT_API = "https://pay.crypt.bot/api"
 
+# ✅ Force channel join (set these in Railway Variables)
+REQUIRED_CHANNEL = os.getenv("REQUIRED_CHANNEL", "")      # e.g. "@yourchannel"
+CHANNEL_JOIN_LINK = os.getenv("CHANNEL_JOIN_LINK", "")    # e.g. "https://t.me/yourchannel"
+
 # ================= PRODUCTS =================
 PRODUCTS = {
     "promo_canva": {
-    "name": "Canva Pro – 1 Month (FREE)",
-    "amount": "0",
-    "asset": "FREE",
-    "description": "🎁 <b>Canva Pro – 1 Month (Free Promo)</b>\n\n"
-                   "⏳ <b>Validity:</b> 1 Month\n"
-                   "👥 <b>Type:</b> Business Team Invite\n\n"
-                   "⚠️ <b>Important:</b>\n"
-                   "• Limited to <b>100 users only</b>\n"
-                   "• <b>One per user</b>\n"
-                   "• Manual approval\n"
-                   "• First come, first served\n\n"
-                   "📩 <b>How to get:</b>\n"
-                   "Click <b>Claim</b> and admin will invite your email(only gmail allowed).\n\n"
-                   "🚫 No reselling • No multiple accounts"
-},
+        "name": "Canva Pro – 1 Month (FREE)",
+        "amount": "0",
+        "asset": "FREE",
+        "description": "🎁 <b>Canva Pro – 1 Month (Free Promo)</b>\n\n"
+                       "⏳ <b>Validity:</b> 1 Month\n"
+                       "👥 <b>Type:</b> Business Team Invite\n\n"
+                       "⚠️ <b>Important:</b>\n"
+                       "• Limited to <b>100 users only</b>\n"
+                       "• <b>One per user</b>\n"
+                       "• Manual approval\n"
+                       "• First come, first served\n\n"
+                       "📩 <b>How to get:</b>\n"
+                       "Click <b>Claim</b> and admin will invite your email (only gmail allowed).\n\n"
+                       "🚫 No reselling • No multiple accounts"
+    },
 
     "p1": {
         "name": "Linkedin Premium",
@@ -48,6 +53,7 @@ PRODUCTS = {
                        "During activation, LinkedIn may ask for a card or payment method for verification, similar to a free trial.\n"
                        "✅ No charges are made during the validity period."
     },
+
     "p2": {
         "name": "Canva Pro",
         "amount": "3.99",
@@ -60,36 +66,69 @@ PRODUCTS = {
                        "🔗 <b>Access:</b> Admin will send an invite to your email\n"
                        "✅ <b>Activation:</b> Accept the invite to complete activation"
     },
+
     "p3": {
-    "name": "Azure $100 Credits",
-    "amount": "8.99",
-    "asset": "USDT",
-    "description": "☁️ <b>Microsoft Azure – $100 Credits</b>\n\n"
-                   "💳 <b>Credits:</b> $100\n"
-                   "💵 <b>Price:</b> $8.99\n\n"
-                   "🔗 <b>Activation:</b>\n"
-                   "Credits will be activated on <b>your Gmail account</b>.\n\n"
-                   "✅ Activation done after payment confirmation."
-},
-"p4": {
-    "name": "Adobe Creative Cloud",
-    "amount": "4.99",
-    "asset": "USDT",
-    "description": "🎨 <b>Adobe Creative Cloud – All Apps</b>\n\n"
-                   "📌 <b>Plan:</b> All Apps\n"
-                   "⏳ <b>Validity:</b> 4 Months\n"
-                   "💵 <b>Price:</b> $4.99\n\n"
-                   "🔐 <b>Activation:</b>\n"
-                   "A <b>new email and password</b> will be provided with the plan already activated.\n\n"
-                   "✅ Ready to use\n"
-                   "⚠️ Login details will be delivered after payment confirmation."
+        "name": "Azure $100 Credits",
+        "amount": "8.99",
+        "asset": "USDT",
+        "description": "☁️ <b>Microsoft Azure – $100 Credits</b>\n\n"
+                       "💳 <b>Credits:</b> $100\n"
+                       "💵 <b>Price:</b> $8.99\n\n"
+                       "🔗 <b>Activation:</b>\n"
+                       "Credits will be activated on <b>your Gmail account</b>.\n\n"
+                       "✅ Activation done after payment confirmation."
+    },
+
+    "p4": {
+        "name": "Adobe Creative Cloud",
+        "amount": "4.99",
+        "asset": "USDT",
+        "description": "🎨 <b>Adobe Creative Cloud – All Apps</b>\n\n"
+                       "📌 <b>Plan:</b> All Apps\n"
+                       "⏳ <b>Validity:</b> 4 Months\n"
+                       "💵 <b>Price:</b> $4.99\n\n"
+                       "🔐 <b>Activation:</b>\n"
+                       "A <b>new email and password</b> will be provided with the plan already activated.\n\n"
+                       "✅ Ready to use\n"
+                       "⚠️ Login details will be delivered after payment confirmation."
+    }
 }
 
-
-}
-
-# order_id -> order data
+# order_id -> order data (in-memory)
 ORDERS: Dict[str, dict] = {}
+
+# ================= HELPERS =================
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@gmail\.com$", re.IGNORECASE)
+
+def has_user_already_claimed_promo(user_id: int) -> bool:
+    """
+    Prevent same user from claiming promo twice.
+    If user has ANY promo_canva order in these statuses, block re-claim.
+    """
+    blocked_statuses = {"promo_requested", "promo_gmail_received", "promo_delivered"}
+    for o in ORDERS.values():
+        if o.get("user_id") == user_id and o.get("product_id") == "promo_canva":
+            if o.get("status") in blocked_statuses:
+                return True
+    return False
+
+
+async def is_user_in_required_channel(bot: Bot, user_id: int) -> bool:
+    """
+    Returns True if user joined required channel.
+    NOTE: Bot should be ADMIN in the channel to reliably check membership.
+    """
+    if not REQUIRED_CHANNEL:
+        return True  # no requirement set
+
+    try:
+        member = await bot.get_chat_member(REQUIRED_CHANNEL, user_id)
+        # statuses: "creator", "administrator", "member", "restricted", "left", "kicked"
+        return member.status in ("creator", "administrator", "member", "restricted")
+    except Exception as e:
+        # If bot isn't admin or can't check, treat as "not joined"
+        print("CHANNEL CHECK ERROR:", e)
+        return False
 
 # ================= CRYPTOBOT =================
 async def create_invoice(order_id: str, product: dict):
@@ -133,15 +172,19 @@ async def get_invoice(invoice_id: int):
 dp = Dispatcher()
 bot_global: Optional[Bot] = None
 
-
 def products_kb():
     kb = InlineKeyboardBuilder()
     for pid, p in PRODUCTS.items():
-        kb.button(text=f"🛒 Buy {p['name']} — {p['amount']} {p['asset']}", callback_data=f"buy:{pid}")
+        # Promo button text as "Claim"
+        if pid == "promo_canva":
+            kb.button(text=f"🎁 Claim {p['name']}", callback_data=f"buy:{pid}")
+        else:
+            kb.button(text=f"🛒 Buy {p['name']} — {p['amount']} {p['asset']}", callback_data=f"buy:{pid}")
+
         kb.button(text=f"ℹ️ {p['name']} details", callback_data=f"details:{pid}")
+
     kb.adjust(1, 1)
     return kb.as_markup()
-
 
 def back_kb():
     kb = InlineKeyboardBuilder()
@@ -149,14 +192,12 @@ def back_kb():
     kb.adjust(1)
     return kb.as_markup()
 
-
 def admin_kb(order_id: str):
     kb = InlineKeyboardBuilder()
     kb.button(text="✅ Mark Delivered", callback_data=f"delivered:{order_id}")
     kb.button(text="❌ Reject", callback_data=f"rejected:{order_id}")
     kb.adjust(2)
     return kb.as_markup()
-
 
 def buy_screen_kb(order_id: str, pay_url: str):
     kb = InlineKeyboardBuilder()
@@ -166,6 +207,16 @@ def buy_screen_kb(order_id: str, pay_url: str):
     kb.adjust(1, 1, 1)
     return kb.as_markup()
 
+def join_channel_kb():
+    kb = InlineKeyboardBuilder()
+    if CHANNEL_JOIN_LINK:
+        kb.button(text="📢 Join Channel", url=CHANNEL_JOIN_LINK)
+    elif REQUIRED_CHANNEL:
+        kb.button(text="📢 Join Channel", url=f"https://t.me/{REQUIRED_CHANNEL.lstrip('@')}")
+    kb.button(text="✅ I Joined", callback_data="checkjoin:promo_canva")
+    kb.button(text="⬅ Back", callback_data="back:main")
+    kb.adjust(1, 1, 1)
+    return kb.as_markup()
 
 @dp.message(CommandStart())
 async def start(message: Message):
@@ -190,7 +241,6 @@ async def admin_msg(message: Message):
     except Exception as e:
         await message.answer(f"❌ Failed: {e}")
 
-
 @dp.callback_query(F.data == "back:main")
 async def back_main(callback: CallbackQuery):
     await callback.message.edit_text(
@@ -199,7 +249,6 @@ async def back_main(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
-
 
 @dp.callback_query(F.data.startswith("details:"))
 async def details(callback: CallbackQuery):
@@ -223,16 +272,93 @@ async def details(callback: CallbackQuery):
     )
     await callback.answer()
 
+@dp.callback_query(F.data == "checkjoin:promo_canva")
+async def check_join(callback: CallbackQuery):
+    joined = await is_user_in_required_channel(bot_global, callback.from_user.id)
+    if not joined:
+        await callback.answer("❌ Please join the channel first.", show_alert=True)
+        return
+
+    # now create promo request (but still prevent duplicate)
+    if has_user_already_claimed_promo(callback.from_user.id):
+        await callback.message.edit_text(
+            "✅ <b>You have already claimed this promo.</b>\n\n"
+            "If you already sent your Gmail, please wait.\n"
+            "If not, send your Gmail here now (only Gmail).",
+            reply_markup=back_kb(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    order_id = str(uuid.uuid4())[:10]
+    ORDERS[order_id] = {
+        "order_id": order_id,
+        "user_id": callback.from_user.id,
+        "username": callback.from_user.username,
+        "product_id": "promo_canva",
+        "status": "promo_requested",
+        "created_at": int(time.time()),
+    }
+
+    await callback.message.edit_text(
+        "🎁 <b>Canva Pro – Free Promo</b>\n\n"
+        "✅ Your request has been received.\n\n"
+        "📩 <b>Please send your Gmail here on which you need Canva Pro access</b> "
+        "(<b>only GMAIL allowed</b>).\n\n"
+        "⏳ Please wait.",
+        reply_markup=back_kb(),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+    await bot_global.send_message(
+        ADMIN_ID,
+        "🎁 FREE PROMO REQUEST\n"
+        f"🧾 Order: {order_id}\n"
+        f"👤 User ID: {callback.from_user.id}\n"
+        f"👤 Username: @{callback.from_user.username}\n"
+        "📦 Product: Canva Pro – 1 Month (FREE)\n\n"
+        "👉 Ask user for Gmail and invite if slots available."
+    )
+
+    await callback.answer("✅ Verified! Now send your Gmail.")
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy(callback: CallbackQuery):
     try:
         pid = callback.data.split(":", 1)[1]
 
-        # ===== FREE PROMO (NO PAYMENT) =====
+        # ===== FREE PROMO =====
         if pid == "promo_canva":
-            order_id = str(uuid.uuid4())[:10]
+            # 1) Prevent duplicate claims
+            if has_user_already_claimed_promo(callback.from_user.id):
+                await callback.message.edit_text(
+                    "✅ <b>You have already claimed this promo.</b>\n\n"
+                    "If you already sent your Gmail, please wait.\n"
+                    "If not, send your Gmail here now (only Gmail).",
+                    reply_markup=back_kb(),
+                    parse_mode="HTML"
+                )
+                await callback.answer()
+                return
 
+            # 2) Force channel join
+            joined = await is_user_in_required_channel(bot_global, callback.from_user.id)
+            if not joined:
+                await callback.message.edit_text(
+                    "🔒 <b>To claim this free promo, you must join our channel first.</b>\n\n"
+                    "1) Join the channel\n"
+                    "2) Come back and click <b>I Joined</b>\n\n"
+                    "✅ After verification, you can send your Gmail here.",
+                    reply_markup=join_channel_kb(),
+                    parse_mode="HTML"
+                )
+                await callback.answer()
+                return
+
+            # If joined already, create promo request immediately
+            order_id = str(uuid.uuid4())[:10]
             ORDERS[order_id] = {
                 "order_id": order_id,
                 "user_id": callback.from_user.id,
@@ -243,16 +369,15 @@ async def buy(callback: CallbackQuery):
             }
 
             await callback.message.edit_text(
-    "🎁 <b>Canva Pro – Free Promo</b>\n\n"
-    "✅ Your request has been received.\n\n"
-    "📩 <b>Please send your Gmail here on which you need Canva Pro access</b> "
-    "(<b>only GMAIL allowed</b>).\n\n"
-    "⏳ Please wait.",
-    reply_markup=back_kb(),
-    parse_mode="HTML",
-    disable_web_page_preview=True,
-)
-
+                "🎁 <b>Canva Pro – Free Promo</b>\n\n"
+                "✅ Your request has been received.\n\n"
+                "📩 <b>Please send your Gmail here on which you need Canva Pro access</b> "
+                "(<b>only GMAIL allowed</b>).\n\n"
+                "⏳ Please wait.",
+                reply_markup=back_kb(),
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
 
             await bot_global.send_message(
                 ADMIN_ID,
@@ -314,8 +439,6 @@ async def buy(callback: CallbackQuery):
             parse_mode="HTML",
         )
 
-
-
 @dp.callback_query(F.data.startswith("paid:"))
 async def user_claim_paid(callback: CallbackQuery):
     order_id = callback.data.split(":", 1)[1]
@@ -332,7 +455,6 @@ async def user_claim_paid(callback: CallbackQuery):
     order["paid_clicked"] = True
     product = PRODUCTS[order["product_id"]]
 
-    # 🔥 REPLACE message instead of appending
     text = (
         f"🧾 <b>Order ID:</b> {order_id}\n"
         f"📦 <b>Product:</b> {product['name']}\n"
@@ -344,12 +466,11 @@ async def user_claim_paid(callback: CallbackQuery):
 
     await callback.message.edit_text(
         text,
-        reply_markup=back_kb(),   # or None if you want no buttons
+        reply_markup=back_kb(),
         parse_mode="HTML",
         disable_web_page_preview=True
     )
 
-    # Notify admin
     await bot_global.send_message(
         ADMIN_ID,
         "⚠️ USER CLICKED 'I PAID'\n"
@@ -360,8 +481,6 @@ async def user_claim_paid(callback: CallbackQuery):
     )
 
     await callback.answer("Payment noted. We are checking.")
-
-
 
 @dp.callback_query(F.data.startswith(("delivered:", "rejected:")))
 async def admin_action(callback: CallbackQuery):
@@ -386,7 +505,6 @@ async def admin_action(callback: CallbackQuery):
 
     await callback.answer()
 
-
 @dp.message(Command("orders"))
 async def orders_cmd(message: Message):
     if message.from_user.id != ADMIN_ID:
@@ -402,18 +520,61 @@ async def orders_cmd(message: Message):
     ]
     await message.answer("Recent orders:\n" + "\n".join(lines))
 
+# ===== Capture Gmail for promo =====
+@dp.message()
+async def capture_promo_gmail(message: Message):
+    if message.from_user.id == ADMIN_ID:
+        return
+
+    text = (message.text or "").strip()
+    if not EMAIL_RE.match(text):
+        return
+
+    # find latest promo request
+    latest_order_id = None
+    latest_time = -1
+    for oid, o in ORDERS.items():
+        if o.get("user_id") == message.from_user.id and o.get("product_id") == "promo_canva":
+            if o.get("status") == "promo_requested" and o.get("created_at", 0) > latest_time:
+                latest_time = o.get("created_at", 0)
+                latest_order_id = oid
+
+    if not latest_order_id:
+        await message.reply(
+            "⚠️ I couldn't find an active FREE Canva request.\n"
+            "Please click the FREE Canva product again to create a request."
+        )
+        return
+
+    ORDERS[latest_order_id]["gmail"] = text
+    ORDERS[latest_order_id]["status"] = "promo_gmail_received"
+
+    await bot_global.send_message(
+        ADMIN_ID,
+        "✅ PROMO GMAIL RECEIVED\n"
+        f"🧾 Order: {latest_order_id}\n"
+        f"👤 User ID: {message.from_user.id}\n"
+        f"👤 Username: @{message.from_user.username}\n"
+        f"📩 Gmail: {text}\n\n"
+        "👉 Invite this Gmail to Canva Team if slots available."
+    )
+
+    await message.reply(
+        "✅ Gmail received!\n"
+        "⏳ Please wait, admin will invite you if slots are available."
+    )
 
 # ================= PAYMENT CHECK LOOP =================
 async def payment_watcher():
     while True:
         try:
             for order in list(ORDERS.values()):
-                if order["status"] == "waiting_payment":
+                if order.get("status") == "waiting_payment":
                     invoice = await get_invoice(order["invoice_id"])
                     if not invoice:
                         continue
 
-                    if invoice.get("status") == "paid" and order["status"] != "paid":
+                    if invoice.get("status") == "paid" and order.get("status") != "paid":
                         order["status"] = "paid"
                         product = PRODUCTS[order["product_id"]]
 
@@ -433,78 +594,22 @@ async def payment_watcher():
                         )
 
         except Exception as e:
-            # Keep watcher alive
             print("WATCHER ERROR:", e)
 
         await asyncio.sleep(10)
-
-import re
-
-EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@gmail\.com$", re.IGNORECASE)
-
-@dp.message()
-async def capture_promo_gmail(message: Message):
-    # ignore admin messages
-    if message.from_user.id == ADMIN_ID:
-        return
-
-    text = (message.text or "").strip()
-
-    # only accept gmail
-    if not EMAIL_RE.match(text):
-        return  # ignore other messages
-
-    # find latest promo_canva request for this user
-    latest_order_id = None
-    latest_time = -1
-
-    for oid, o in ORDERS.items():
-        if o.get("user_id") == message.from_user.id and o.get("product_id") == "promo_canva":
-            if o.get("status") == "promo_requested" and o.get("created_at", 0) > latest_time:
-                latest_time = o.get("created_at", 0)
-                latest_order_id = oid
-
-    if not latest_order_id:
-        await message.reply(
-            "⚠️ I couldn't find an active FREE Canva request.\n"
-            "Please click the FREE Canva product again to create a request."
-        )
-        return
-
-    # save gmail in order
-    ORDERS[latest_order_id]["gmail"] = text
-    ORDERS[latest_order_id]["status"] = "promo_gmail_received"
-
-    # notify admin
-    await bot_global.send_message(
-        ADMIN_ID,
-        "✅ PROMO GMAIL RECEIVED\n"
-        f"🧾 Order: {latest_order_id}\n"
-        f"👤 User ID: {message.from_user.id}\n"
-        f"👤 Username: @{message.from_user.username}\n"
-        f"📩 Gmail: {text}\n\n"
-        "👉 Invite this Gmail to Canva Team if slots available."
-    )
-
-    await message.reply(
-        "✅ Gmail received!\n"
-        "⏳ Please wait, admin will invite you if slots are available."
-    )
-
-
 
 # ================= RUN =================
 async def main():
     global bot_global
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN is missing")
+
     bot_global = Bot(BOT_TOKEN)
 
     await asyncio.gather(
         dp.start_polling(bot_global),
         payment_watcher()
     )
-
 
 if __name__ == "__main__":
     asyncio.run(main())
