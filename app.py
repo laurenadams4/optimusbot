@@ -572,7 +572,7 @@ async def capture_promo_gmail(message: Message):
 
     await message.reply(
         "✅ Gmail received!\n"
-        "⏳ Please wait, admin will invite you if slots are available."
+        "⏳ Please wait for few minutes, you will receive the Invite if slots are available."
     )
 
 # ================= PAYMENT CHECK LOOP =================
