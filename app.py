@@ -19,8 +19,12 @@ CRYPTOBOT_TOKEN = os.getenv("CRYPTOBOT_TOKEN")
 CRYPTOBOT_API = "https://pay.crypt.bot/api"
 
 # ✅ Force channel join (set these in Railway Variables)
-REQUIRED_CHANNEL = os.getenv("REQUIRED_CHANNEL", "")      # e.g. "@yourchannel"
-CHANNEL_JOIN_LINK = os.getenv("CHANNEL_JOIN_LINK", "")    # e.g. "https://t.me/yourchannel"
+REQUIRED_CHANNEL_1 = os.getenv("REQUIRED_CHANNEL_1", "")
+CHANNEL_1_LINK = os.getenv("CHANNEL_1_LINK", "")
+
+REQUIRED_CHANNEL_2 = os.getenv("REQUIRED_CHANNEL_2", "")
+CHANNEL_2_LINK = os.getenv("CHANNEL_2_LINK", "")
+
 
 # ================= PRODUCTS =================
 PRODUCTS = {
@@ -113,22 +117,20 @@ def has_user_already_claimed_promo(user_id: int) -> bool:
     return False
 
 
-async def is_user_in_required_channel(bot: Bot, user_id: int) -> bool:
-    """
-    Returns True if user joined required channel.
-    NOTE: Bot should be ADMIN in the channel to reliably check membership.
-    """
-    if not REQUIRED_CHANNEL:
-        return True  # no requirement set
+async def has_joined_all_channels(bot: Bot, user_id: int) -> bool:
+    channels = [REQUIRED_CHANNEL_1, REQUIRED_CHANNEL_2]
 
-    try:
-        member = await bot.get_chat_member(REQUIRED_CHANNEL, user_id)
-        # statuses: "creator", "administrator", "member", "restricted", "left", "kicked"
-        return member.status in ("creator", "administrator", "member", "restricted")
-    except Exception as e:
-        # If bot isn't admin or can't check, treat as "not joined"
-        print("CHANNEL CHECK ERROR:", e)
-        return False
+    for ch in channels:
+        if not ch:
+            continue
+        try:
+            member = await bot.get_chat_member(ch, user_id)
+            if member.status not in ("creator", "administrator", "member", "restricted"):
+                return False
+        except Exception:
+            return False
+    return True
+
 
 # ================= CRYPTOBOT =================
 async def create_invoice(order_id: str, product: dict):
@@ -209,14 +211,19 @@ def buy_screen_kb(order_id: str, pay_url: str):
 
 def join_channel_kb():
     kb = InlineKeyboardBuilder()
-    if CHANNEL_JOIN_LINK:
-        kb.button(text="📢 Join Channel", url=CHANNEL_JOIN_LINK)
-    elif REQUIRED_CHANNEL:
-        kb.button(text="📢 Join Channel", url=f"https://t.me/{REQUIRED_CHANNEL.lstrip('@')}")
-    kb.button(text="✅ I Joined", callback_data="checkjoin:promo_canva")
+
+    if CHANNEL_1_LINK:
+        kb.button(text="📢 Join Channel 1", url=CHANNEL_1_LINK)
+
+    if CHANNEL_2_LINK:
+        kb.button(text="📢 Join Channel 2", url=CHANNEL_2_LINK)
+
+    kb.button(text="✅ I Joined Both", callback_data="checkjoin:promo_canva")
     kb.button(text="⬅ Back", callback_data="back:main")
-    kb.adjust(1, 1, 1)
+
+    kb.adjust(1, 1, 1, 1)
     return kb.as_markup()
+
 
 @dp.message(CommandStart())
 async def start(message: Message):
@@ -274,7 +281,7 @@ async def details(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "checkjoin:promo_canva")
 async def check_join(callback: CallbackQuery):
-    joined = await is_user_in_required_channel(bot_global, callback.from_user.id)
+    joined = await has_joined_all_channels(bot_global, callback.from_user.id)
     if not joined:
         await callback.answer("❌ Please join the channel first.", show_alert=True)
         return
@@ -344,12 +351,13 @@ async def buy(callback: CallbackQuery):
                 return
 
             # 2) Force channel join
-            joined = await is_user_in_required_channel(bot_global, callback.from_user.id)
+            joined = await has_joined_all_channels(bot_global, callback.from_user.id)
             if not joined:
                 await callback.message.edit_text(
-                    "🔒 <b>To claim this free promo, you must join our channel first.</b>\n\n"
-                    "1) Join the channel\n"
-                    "2) Come back and click <b>I Joined</b>\n\n"
+                    "🔒 <b>To claim this free Canva Pro access, please join BOTH our channels.</b>\n\n"
+                    "1) Join channel 1\n"
+                    "2) Join channel 2\n"
+                    "3) Come back and click <b>I Joined Both</b>\n\n"
                     "✅ After verification, you can send your Gmail here.",
                     reply_markup=join_channel_kb(),
                     parse_mode="HTML"
