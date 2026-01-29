@@ -348,37 +348,38 @@ async def buy(callback: CallbackQuery):
     try:
         pid = callback.data.split(":", 1)[1]
 
-        # ===== FREE PROMO =====
+        # ===== FREE PROMOS (Canva + Adobe) =====
         if pid in ("promo_canva", "promo_adobe"):
-              promo_name = PRODUCTS[pid]["name"]
-            # 1) Prevent duplicate claims
+
+            # prevent duplicate claims (per promo)
             if has_user_already_claimed_promo(callback.from_user.id, pid):
                 await callback.message.edit_text(
-                    "✅ <b>You have already claimed this promo.</b>\n\n"
-                    "If you already sent your Gmail, please wait.\n"
-                    "If not, send your Gmail here now (only Gmail).",
+                    "⚠️ You have already claimed your FREE access.\n\n"
+                    "We hope you enjoy using it 💙\n"
+                    "Stay tuned for more free giveaways.\n\n"
+                    "✨ Check out our premium subscriptions anytime!",
                     reply_markup=back_kb(),
                     parse_mode="HTML"
                 )
                 await callback.answer()
                 return
 
-            # 2) Force channel join
+            # force channel join
             joined = await has_joined_all_channels(bot_global, callback.from_user.id)
             if not joined:
                 await callback.message.edit_text(
-                    "🔒 <b>To claim this free Canva Pro access, please join BOTH our channels.</b>\n\n"
-                    "1) Join channel 1\n"
-                    "2) Join channel 2\n"
-                    "3) Come back and click <b>I Joined Both</b>\n\n"
-                    "✅ After verification, you can send your Gmail here.",
-                    reply_markup=join_channel_kb(),
+                    "🔒 <b>Please join BOTH channels to claim this free access.</b>\n\n"
+                    "1️⃣ Join both channels\n"
+                    "2️⃣ Come back and click <b>I Joined Both</b>\n\n"
+                    "✅ After verification, you can send your Gmail.",
+                    reply_markup=join_kb(),
                     parse_mode="HTML"
                 )
                 await callback.answer()
                 return
 
-            # If joined already, create promo request immediately
+            promo_name = PRODUCTS[pid]["name"]
+
             order_id = str(uuid.uuid4())[:10]
             ORDERS[order_id] = {
                 "order_id": order_id,
@@ -386,33 +387,32 @@ async def buy(callback: CallbackQuery):
                 "username": callback.from_user.username,
                 "product_id": pid,
                 "status": "promo_requested",
-                "created_at": int(time.time()),
+                "created_at": int(time.time())
             }
 
             await callback.message.edit_text(
-    f"🎁 <b>{promo_name}</b>\n\n"
-    "✅ Your request has been received.\n\n"
-    "📩 <b>Please send your Gmail here</b> (only Gmail allowed).\n\n"
-    "⏳ Please wait.",
-    reply_markup=back_kb(),
-    parse_mode="HTML",
-    disable_web_page_preview=True,
-)
-
+                f"🎁 <b>{promo_name}</b>\n\n"
+                "✅ Your request has been received.\n\n"
+                "📩 <b>Please send your Gmail here</b> "
+                "(<b>only GMAIL allowed</b>).\n\n"
+                "⏳ Please wait.",
+                reply_markup=back_kb(),
+                parse_mode="HTML",
+                disable_web_page_preview=True
+            )
 
             await bot_global.send_message(
                 ADMIN_ID,
                 "🎁 FREE PROMO REQUEST\n"
                 f"🧾 Order: {order_id}\n"
+                f"📦 Product: {promo_name}\n"
                 f"👤 User ID: {callback.from_user.id}\n"
-                f"👤 Username: @{callback.from_user.username}\n"
-                "📦 Product: Canva Pro – 1 Month (FREE)\n\n"
-                "👉 Ask user for Gmail and invite if slots available."
+                f"👤 Username: @{callback.from_user.username}\n\n"
+                "👉 Wait for Gmail and send invite manually."
             )
 
             await callback.answer()
             return
-        # ===== END PROMO =====
 
         # ===== PAID PRODUCTS FLOW =====
         product = PRODUCTS[pid]
@@ -425,7 +425,7 @@ async def buy(callback: CallbackQuery):
             "product_id": pid,
             "status": "invoice_created",
             "created_at": int(time.time()),
-            "paid_clicked": False,
+            "paid_clicked": False
         }
 
         invoice = await create_invoice(order_id, product)
@@ -433,20 +433,16 @@ async def buy(callback: CallbackQuery):
         ORDERS[order_id]["invoice_id"] = invoice["invoice_id"]
         ORDERS[order_id]["status"] = "waiting_payment"
 
-        text = (
+        await callback.message.edit_text(
             f"🧾 <b>Order ID:</b> {order_id}\n"
             f"📦 <b>Product:</b> {product['name']}\n"
             f"💵 <b>Amount:</b> {product['amount']} {product['asset']}\n\n"
             "Tap <b>Pay Now</b> to pay.\n"
             "⏳ Payment is verified automatically.\n"
-            "✅ You may click <b>I paid</b> to notify admin for faster manual checking."
-        )
-
-        await callback.message.edit_text(
-            text,
+            "✅ You may click <b>I paid</b> to notify admin.",
             reply_markup=buy_screen_kb(order_id, invoice["pay_url"]),
             parse_mode="HTML",
-            disable_web_page_preview=True,
+            disable_web_page_preview=True
         )
 
         await callback.answer()
@@ -457,8 +453,9 @@ async def buy(callback: CallbackQuery):
         await callback.message.edit_text(
             "❌ <b>Payment system error.</b>\nTry again later.",
             reply_markup=back_kb(),
-            parse_mode="HTML",
+            parse_mode="HTML"
         )
+
 
 @dp.callback_query(F.data.startswith("paid:"))
 async def user_claim_paid(callback: CallbackQuery):
