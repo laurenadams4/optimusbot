@@ -217,13 +217,13 @@ def buy_screen_kb(order_id: str, pay_url: str):
     kb.adjust(1, 1, 1)
     return kb.as_markup()
 
-def join_channel_kb():
+def join_channel_kb(promo_id: str):
     kb = InlineKeyboardBuilder()
     if CHANNEL_1_LINK:
         kb.button(text="📢 Join Channel 1", url=CHANNEL_1_LINK)
     if CHANNEL_2_LINK:
         kb.button(text="📢 Join Channel 2", url=CHANNEL_2_LINK)
-    kb.button(text="✅ I Joined Both", callback_data="checkjoin:promo_canva")
+    kb.button(text="✅ I Joined Both", callback_data=f"checkjoin:{promo_id}")
     kb.button(text="⬅ Back", callback_data="back:main")
     kb.adjust(1, 1, 1, 1)
     return kb.as_markup()
@@ -281,20 +281,23 @@ async def details(callback: CallbackQuery):
     )
     await callback.answer()
 
-# ✅ Join check callback (kept for Canva flow)
-@dp.callback_query(F.data == "checkjoin:promo_canva")
+# ✅ Generic Join check callback for BOTH Canva + Adobe
+@dp.callback_query(F.data.startswith("checkjoin:"))
 async def check_join(callback: CallbackQuery):
+    promo_id = callback.data.split(":", 1)[1]  # promo_canva or promo_adobe
+
+    if promo_id not in ("promo_canva", "promo_adobe"):
+        await callback.answer("Invalid promo.", show_alert=True)
+        return
+
     joined = await has_joined_all_channels(bot_global, callback.from_user.id)
     if not joined:
         await callback.answer("❌ Please join both channels first.", show_alert=True)
         return
 
-    # This join button exists for Canva flow only; we'll create the Canva request here
-    promo_id = "promo_canva"
-
     if has_user_claimed_any_promo(callback.from_user.id):
         await callback.message.edit_text(
-            "✅ <b>You have already claimed this promo.</b>\n\n"
+            "✅ <b>You have already claimed a FREE giveaway.</b>\n\n"
             "If you already sent your Gmail, please wait.\n"
             "If not, send your Gmail here now (only Gmail).",
             reply_markup=back_kb(),
@@ -313,8 +316,10 @@ async def check_join(callback: CallbackQuery):
         "created_at": int(time.time()),
     }
 
+    promo_name = PRODUCTS[promo_id]["name"]
+
     await callback.message.edit_text(
-        "🎁 <b>Canva Pro – Free Promo</b>\n\n"
+        f"🎁 <b>{promo_name}</b>\n\n"
         "✅ Your request has been received.\n\n"
         "📩 <b>Please send your Gmail here</b> (<b>only GMAIL allowed</b>).\n\n"
         "⏳ Please wait.",
@@ -327,9 +332,9 @@ async def check_join(callback: CallbackQuery):
         ADMIN_ID,
         "🎁 FREE PROMO REQUEST\n"
         f"🧾 Order: {order_id}\n"
+        f"📦 Product: {promo_name}\n"
         f"👤 User ID: {callback.from_user.id}\n"
-        f"👤 Username: @{callback.from_user.username}\n"
-        f"📦 Product: {PRODUCTS[promo_id]['name']}\n\n"
+        f"👤 Username: @{callback.from_user.username}\n\n"
         "👉 Wait for Gmail and send invite manually."
     )
 
@@ -346,10 +351,9 @@ async def buy(callback: CallbackQuery):
             if has_user_claimed_any_promo(callback.from_user.id):
                 await callback.message.edit_text(
                     "⚠️ <b>You’ve already claimed a FREE giveaway.</b>\n\n"
-"✅ Each user can claim <b>only one</b> free offer (Canva or Adobe).\n\n"
-"💙 Stay tuned for more giveaways!\n"
-"✨ Meanwhile, check out our premium subscriptions at the best prices."
-,
+                    "✅ Each user can claim <b>only one</b> free offer (Canva or Adobe).\n\n"
+                    "💙 Stay tuned for more giveaways!\n"
+                    "✨ Meanwhile, check out our premium subscriptions at the best prices.",
                     reply_markup=back_kb(),
                     parse_mode="HTML"
                 )
@@ -363,7 +367,7 @@ async def buy(callback: CallbackQuery):
                     "1️⃣ Join both channels\n"
                     "2️⃣ Come back and click <b>I Joined Both</b>\n\n"
                     "✅ After verification, you can send your Gmail.",
-                    reply_markup=join_channel_kb(),
+                    reply_markup=join_channel_kb(pid),
                     parse_mode="HTML"
                 )
                 await callback.answer()
@@ -502,7 +506,12 @@ async def admin_action(callback: CallbackQuery):
         return
 
     if action == "delivered":
-        order["status"] = "delivered"
+        # ✅ Mark promos separately (so promo_delivered exists)
+        if order.get("product_id") in ("promo_canva", "promo_adobe"):
+            order["status"] = "promo_delivered"
+        else:
+            order["status"] = "delivered"
+
         await callback.message.edit_text(callback.message.text + "\n\n✅ Delivered")
         await bot_global.send_message(order["user_id"], f"✅ Order {order_id} delivered. Check your messages.")
     else:
@@ -527,7 +536,7 @@ async def orders_cmd(message: Message):
     ]
     await message.answer("Recent orders:\n" + "\n".join(lines))
 
-# ===== Capture Gmail for promo =====
+# ===== Capture Gmail for promo (allow resending if typo) =====
 @dp.message()
 async def capture_promo_gmail(message: Message):
     if message.from_user.id == ADMIN_ID:
@@ -541,18 +550,18 @@ async def capture_promo_gmail(message: Message):
     latest_order_id = None
     latest_time = -1
 
+    allowed_statuses = {"promo_requested", "promo_gmail_received"}
+
     for oid, o in ORDERS.items():
         if o.get("user_id") == message.from_user.id and o.get("product_id") in ("promo_canva", "promo_adobe"):
-            if o.get("status") == "promo_requested" and o.get("created_at", 0) > latest_time:
+            if o.get("status") in allowed_statuses and o.get("created_at", 0) > latest_time:
                 latest_time = o.get("created_at", 0)
                 latest_order_id = oid
 
     if not latest_order_id:
         await message.reply(
-            "⚠️ You have already claimed your FREE access.\n\n"
-            "We hope you enjoy using it 💙\n"
-            "Stay tuned for more free giveaways.\n\n"
-            "✨ Meanwhile, feel free to explore our premium subscriptions at the best prices!"
+            "⚠️ You don't have an active FREE promo request right now.\n\n"
+            "✨ Please click a promo and complete the join verification first."
         )
         return
 
@@ -561,6 +570,7 @@ async def capture_promo_gmail(message: Message):
 
     product_name = PRODUCTS[ORDERS[latest_order_id]["product_id"]]["name"]
 
+    # ✅ Send admin with buttons so you can mark delivered/rejected
     await bot_global.send_message(
         ADMIN_ID,
         "✅ PROMO GMAIL RECEIVED\n"
@@ -569,7 +579,8 @@ async def capture_promo_gmail(message: Message):
         f"👤 User ID: {message.from_user.id}\n"
         f"👤 Username: @{message.from_user.username}\n"
         f"📩 Gmail: {text}\n\n"
-        "👉 Send the invite to this Gmail."
+        "👉 Send the invite to this Gmail.",
+        reply_markup=admin_kb(latest_order_id)
     )
 
     await message.reply(
