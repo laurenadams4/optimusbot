@@ -352,7 +352,7 @@ async def buy(callback: CallbackQuery):
         if pid in ("promo_canva", "promo_adobe"):
               promo_name = PRODUCTS[pid]["name"]
             # 1) Prevent duplicate claims
-            if has_user_already_claimed_promo(callback.from_user.id):
+            if has_user_already_claimed_promo(callback.from_user.id, pid):
                 await callback.message.edit_text(
                     "✅ <b>You have already claimed this promo.</b>\n\n"
                     "If you already sent your Gmail, please wait.\n"
