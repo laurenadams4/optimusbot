@@ -117,13 +117,19 @@ ORDERS: Dict[str, dict] = {}
 # ================= HELPERS =================
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@gmail\.com$", re.IGNORECASE)
 
-def has_user_already_claimed_promo(user_id: int, promo_id: str) -> bool:
+def has_user_claimed_any_promo(user_id: int) -> bool:
+    """
+    Block user if they claimed ANY promo (Canva OR Adobe).
+    """
     blocked_statuses = {"promo_requested", "promo_gmail_received", "promo_delivered"}
+    promo_ids = {"promo_canva", "promo_adobe"}
+
     for o in ORDERS.values():
-        if o.get("user_id") == user_id and o.get("product_id") == promo_id:
+        if o.get("user_id") == user_id and o.get("product_id") in promo_ids:
             if o.get("status") in blocked_statuses:
                 return True
     return False
+
 
 async def has_joined_all_channels(bot: Bot, user_id: int) -> bool:
     channels = [REQUIRED_CHANNEL_1, REQUIRED_CHANNEL_2]
@@ -286,7 +292,7 @@ async def check_join(callback: CallbackQuery):
     # This join button exists for Canva flow only; we'll create the Canva request here
     promo_id = "promo_canva"
 
-    if has_user_already_claimed_promo(callback.from_user.id, promo_id):
+    if has_user_claimed_any_promo(callback.from_user.id):
         await callback.message.edit_text(
             "✅ <b>You have already claimed this promo.</b>\n\n"
             "If you already sent your Gmail, please wait.\n"
@@ -337,12 +343,13 @@ async def buy(callback: CallbackQuery):
         # ===== FREE PROMOS (Canva + Adobe) =====
         if pid in ("promo_canva", "promo_adobe"):
 
-            if has_user_already_claimed_promo(callback.from_user.id, pid):
+            if has_user_claimed_any_promo(callback.from_user.id):
                 await callback.message.edit_text(
-                    "⚠️ You have already claimed your FREE access.\n\n"
-                    "We hope you enjoy using it 💙\n"
-                    "Stay tuned for more free giveaways.\n\n"
-                    "✨ Check out our premium subscriptions anytime!",
+                    "⚠️ <b>You’ve already claimed a FREE giveaway.</b>\n\n"
+"✅ Each user can claim <b>only one</b> free offer (Canva or Adobe).\n\n"
+"💙 Stay tuned for more giveaways!\n"
+"✨ Meanwhile, check out our premium subscriptions at the best prices."
+,
                     reply_markup=back_kb(),
                     parse_mode="HTML"
                 )
