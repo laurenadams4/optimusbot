@@ -44,6 +44,21 @@ PRODUCTS = {
                        "Click <b>Claim</b> and admin will invite your email (only gmail allowed).\n\n"
                        "🚫 No reselling • No multiple accounts"
     },
+    "promo_adobe": {
+    "name": "Adobe Creative Cloud – All Apps (FREE)",
+    "amount": "0",
+    "asset": "FREE",
+    "description": "🎁 <b>Adobe Creative Cloud – All Apps (Free Promo)</b>\n\n"
+                   "⏳ <b>Validity:</b> 20 Days\n"
+                   "📩 <b>Activation:</b> Invite will be sent to your Gmail\n\n"
+                   "⚠️ <b>Important:</b>\n"
+                   "• Limited slots\n"
+                   "• One per user\n"
+                   "• Manual approval\n\n"
+                   "✅ After verification, send your Gmail here."
+},
+
+
 
     "p1": {
         "name": "Linkedin Premium",
@@ -104,17 +119,14 @@ ORDERS: Dict[str, dict] = {}
 # ================= HELPERS =================
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@gmail\.com$", re.IGNORECASE)
 
-def has_user_already_claimed_promo(user_id: int) -> bool:
-    """
-    Prevent same user from claiming promo twice.
-    If user has ANY promo_canva order in these statuses, block re-claim.
-    """
+def has_user_already_claimed_promo(user_id: int, promo_id: str) -> bool:
     blocked_statuses = {"promo_requested", "promo_gmail_received", "promo_delivered"}
     for o in ORDERS.values():
-        if o.get("user_id") == user_id and o.get("product_id") == "promo_canva":
+        if o.get("user_id") == user_id and o.get("product_id") == promo_id:
             if o.get("status") in blocked_statuses:
                 return True
     return False
+
 
 
 async def has_joined_all_channels(bot: Bot, user_id: int) -> bool:
@@ -287,7 +299,7 @@ async def check_join(callback: CallbackQuery):
         return
 
     # now create promo request (but still prevent duplicate)
-    if has_user_already_claimed_promo(callback.from_user.id):
+    if has_user_already_claimed_promo(callback.from_user.id, pid):
         await callback.message.edit_text(
             "✅ <b>You have already claimed this promo.</b>\n\n"
             "If you already sent your Gmail, please wait.\n"
@@ -337,7 +349,8 @@ async def buy(callback: CallbackQuery):
         pid = callback.data.split(":", 1)[1]
 
         # ===== FREE PROMO =====
-        if pid == "promo_canva":
+        if pid in ("promo_canva", "promo_adobe"):
+              promo_name = PRODUCTS[pid]["name"]
             # 1) Prevent duplicate claims
             if has_user_already_claimed_promo(callback.from_user.id):
                 await callback.message.edit_text(
@@ -377,15 +390,15 @@ async def buy(callback: CallbackQuery):
             }
 
             await callback.message.edit_text(
-                "🎁 <b>Canva Pro – Free Promo</b>\n\n"
-                "✅ Your request has been received.\n\n"
-                "📩 <b>Please send your Gmail here on which you need Canva Pro access</b> "
-                "(<b>only GMAIL allowed</b>).\n\n"
-                "⏳ Please wait.",
-                reply_markup=back_kb(),
-                parse_mode="HTML",
-                disable_web_page_preview=True,
-            )
+    f"🎁 <b>{promo_name}</b>\n\n"
+    "✅ Your request has been received.\n\n"
+    "📩 <b>Please send your Gmail here</b> (only Gmail allowed).\n\n"
+    "⏳ Please wait.",
+    reply_markup=back_kb(),
+    parse_mode="HTML",
+    disable_web_page_preview=True,
+)
+
 
             await bot_global.send_message(
                 ADMIN_ID,
@@ -542,7 +555,7 @@ async def capture_promo_gmail(message: Message):
     latest_order_id = None
     latest_time = -1
     for oid, o in ORDERS.items():
-        if o.get("user_id") == message.from_user.id and o.get("product_id") == "promo_canva":
+        if o.get("user_id") == message.from_user.id and o.get("product_id") in ("promo_canva", "promo_adobe"):
             if o.get("status") == "promo_requested" and o.get("created_at", 0) > latest_time:
                 latest_time = o.get("created_at", 0)
                 latest_order_id = oid
@@ -558,17 +571,22 @@ async def capture_promo_gmail(message: Message):
         return
 
     ORDERS[latest_order_id]["gmail"] = text
-    ORDERS[latest_order_id]["status"] = "promo_gmail_received"
+ORDERS[latest_order_id]["status"] = "promo_gmail_received"
 
-    await bot_global.send_message(
-        ADMIN_ID,
-        "✅ PROMO GMAIL RECEIVED\n"
-        f"🧾 Order: {latest_order_id}\n"
-        f"👤 User ID: {message.from_user.id}\n"
-        f"👤 Username: @{message.from_user.username}\n"
-        f"📩 Gmail: {text}\n\n"
-        "👉 Invite this Gmail to Canva Team if slots available."
-    )
+# get product name dynamically (Canva / Adobe)
+product_name = PRODUCTS[ORDERS[latest_order_id]["product_id"]]["name"]
+
+await bot_global.send_message(
+    ADMIN_ID,
+    "✅ PROMO GMAIL RECEIVED\n"
+    f"🧾 Order: {latest_order_id}\n"
+    f"📦 Product: {product_name}\n"
+    f"👤 User ID: {message.from_user.id}\n"
+    f"👤 Username: @{message.from_user.username}\n"
+    f"📩 Gmail: {text}\n\n"
+    "👉 Send the invite to this Gmail."
+)
+
 
     await message.reply(
         "✅ Gmail received!\n"
